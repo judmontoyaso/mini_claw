@@ -23,8 +23,8 @@ logger = logging.getLogger(__name__)
 
 PLAYBOOK_PATH = Path(__file__).parent.parent / "data" / "playbook.json"
 MAX_ENTRIES = 50
-NVIDIA_API_KEY = os.getenv("NVIDIA_API_KEY", "")
-NVIDIA_FUNCTION_MODEL = os.getenv("NVIDIA_FUNCTION_MODEL", "minimaxai/minimax-m2.5")
+DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
+DEEPSEEK_FLASH_MODEL = os.getenv("DEEPSEEK_FLASH_MODEL", "deepseek-v4-flash")
 
 REFLECTION_PROMPT = """Eres un analista de interacciones de un asistente de IA llamado Jada.
 Analiza esta interacción y decide si hay algo que aprender.
@@ -115,23 +115,24 @@ class PlaybookManager:
             )
 
             headers = {
-                "Authorization": f"Bearer {NVIDIA_API_KEY}",
+                "Authorization": f"Bearer {DEEPSEEK_API_KEY}",
                 "Content-Type": "application/json",
             }
             payload = {
-                "model": NVIDIA_FUNCTION_MODEL,
+                "model": DEEPSEEK_FLASH_MODEL,
                 "messages": [
                     {"role": "system", "content": REFLECTION_PROMPT},
                     {"role": "user", "content": interaction},
                 ],
                 "max_tokens": 300,
                 "temperature": 0.1,
+                "thinking": {"type": "disabled"},
             }
 
             # Ejecutar en thread para no bloquear
             resp = await asyncio.to_thread(
                 lambda: requests.post(
-                    "https://integrate.api.nvidia.com/v1/chat/completions",
+                    "https://api.deepseek.com/chat/completions",
                     json=payload, headers=headers, timeout=30,
                 )
             )

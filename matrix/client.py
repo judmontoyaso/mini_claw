@@ -534,7 +534,7 @@ class MatrixBot:
             all_text = "\n".join(self._gym_buffer)
             today = date.today().isoformat()
 
-            # Parse via MiniMax (free)
+            # Parse via DeepSeek V4 Flash (barato, thinking disabled → JSON determinista)
             prompt = f"""Parsea estos ejercicios de gym en JSON. Fecha: {today}
 
 Texto del usuario:
@@ -558,11 +558,11 @@ Reglas:
 - Detecta el grupo muscular por el ejercicio
 - Si no hay tipo explícito, infierelo de los ejercicios"""
 
-            nvidia_key = os.getenv("NVIDIA_API_KEY", "")
-            model = os.getenv("NVIDIA_FUNCTION_MODEL", "minimaxai/minimax-m2.5")
+            deepseek_key = os.getenv("DEEPSEEK_API_KEY", "")
+            model = os.getenv("DEEPSEEK_FLASH_MODEL", "deepseek-v4-flash")
 
             resp = requests.post(
-                "https://integrate.api.nvidia.com/v1/chat/completions",
+                "https://api.deepseek.com/chat/completions",
                 json={
                     "model": model,
                     "messages": [
@@ -571,9 +571,10 @@ Reglas:
                     ],
                     "max_tokens": 800,
                     "temperature": 0.1,
+                    "thinking": {"type": "disabled"},
                 },
                 headers={
-                    "Authorization": f"Bearer {nvidia_key}",
+                    "Authorization": f"Bearer {deepseek_key}",
                     "Content-Type": "application/json",
                 },
                 timeout=30,

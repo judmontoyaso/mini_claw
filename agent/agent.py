@@ -15,7 +15,7 @@ from typing import Any, Dict, Optional
 from dotenv import load_dotenv
 
 from agno.agent import Agent as AgnoAgent
-from agno.models.openai import OpenAIChat
+from agno.models.deepseek import DeepSeek
 from agno.models.nvidia import Nvidia
 from agno.db.sqlite import SqliteDb
 from agno.media import Image as AgnoImage
@@ -27,12 +27,25 @@ from tools.gym_parser import expand_gym_notation
 load_dotenv()
 
 AGENT_NAME = os.getenv("AGENT_NAME", "Jada")
-CHAT_MODEL = os.getenv("OPENAI_CHAT_MODEL", "gpt-5-mini")
-FUNCTION_MODEL = os.getenv("OPENAI_FUNCTION_MODEL", "gpt-5-mini")
+# ── LLM principal: DeepSeek V4 (clase nativa Agno, API compatible OpenAI) ──
+DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-v4-pro")
+DEEPSEEK_THINKING = os.getenv("DEEPSEEK_THINKING", "enabled")       # enabled|disabled
+DEEPSEEK_EFFORT = os.getenv("DEEPSEEK_REASONING_EFFORT", "high")    # high|max
+# Vision: única excepción que sigue en NVIDIA NIM (DeepSeek V4 no procesa imágenes)
 VISION_MODEL = os.getenv("NVIDIA_VISION_MODEL", "meta/llama-3.2-11b-vision-instruct")
-NVIDIA_MODEL = os.getenv("NVIDIA_FUNCTION_MODEL", "minimaxai/minimax-m2.5")
-FALLBACK_MODEL = os.getenv("OPENAI_FALLBACK_MODEL", "gpt-4.1")
-MINIMAX_MODEL = os.getenv("MINIMAX_MODEL", "minimaxai/minimax-m2.5")
+
+
+def _deepseek_kwargs() -> dict:
+    """Kwargs nativos de Agno para el thinking mode de DeepSeek V4.
+    La clase agno.models.deepseek.DeepSeek gestiona extra_body.thinking
+    automáticamente vía `use_thinking`. Doc: api-docs.deepseek.com/guides/thinking_mode
+    OJO: en thinking mode no se admite 'temperature' y el razonamiento vuelve en
+    'reasoning_content', que Agno debe re-enviar en turnos con tool calls (o la API
+    responde 400). Si el tool-calling falla, poner DEEPSEEK_THINKING=disabled."""
+    return {
+        "use_thinking": DEEPSEEK_THINKING == "enabled",
+        "reasoning_effort": DEEPSEEK_EFFORT,
+    }
 
 logger = logging.getLogger("jada")
 
@@ -179,34 +192,32 @@ class Agent:
         
         self._llm_call_timeout = int(os.getenv("LLM_TIMEOUT", "45"))
 
-        self.primary_model = Nvidia(
-            id=MINIMAX_MODEL,
-            api_key=os.getenv("NVIDIA_API_KEY_SECONDARY")
+        # ── Modelo principal y fallback: DeepSeek V4 (clase nativa Agno) ──
+        ds_kwargs = _deepseek_kwargs()
+        self.primary_model = DeepSeek(
+            id=DEEPSEEK_MODEL,
+            api_key=os.getenv("DEEPSEEK_API_KEY"),
+            **ds_kwargs,
         )
-        self.fallback_model = Nvidia(
-            id=MINIMAX_MODEL,
-            api_key=os.getenv("NVIDIA_API_KEY_SECONDARY"),
+        self.fallback_model = DeepSeek(
+            id=DEEPSEEK_MODEL,
+            api_key=os.getenv("DEEPSEEK_API_KEY"),
             max_retries=1,
             timeout=self._llm_call_timeout,
+            **ds_kwargs,
         )
+        # Vision: única excepción que sigue en NVIDIA NIM (DeepSeek V4 no ve imágenes)
         self.vision_model = Nvidia(
             id=VISION_MODEL,
             api_key=os.getenv("NVIDIA_API_KEY"),
         )
-        self.nvidia_model = Nvidia(
-            id=NVIDIA_MODEL,
-            api_key=os.getenv("NVIDIA_API_KEY"),
-        )
-
-        self.NVIDIA_GROUPS = {'web', 'think', 'email', 'storage', 'reddit'}
 
         total_tools = sum(len(v) for v in JadaTools.GROUPS.values())
         logger.info(
             f"🤖 Agent inicializado:\n"
-            f"  Primary:  {FUNCTION_MODEL}\n"
-            f"  NVIDIA:   {NVIDIA_MODEL}\n"
-            f"  Fallback: {FALLBACK_MODEL}\n"
-            f"  Vision:   {VISION_MODEL}\n"
+            f"  Primary:  {DEEPSEEK_MODEL} (DeepSeek, thinking={DEEPSEEK_THINKING}/{DEEPSEEK_EFFORT})\n"
+            f"  Fallback: {DEEPSEEK_MODEL} (DeepSeek)\n"
+            f"  Vision:   {VISION_MODEL} (NVIDIA — DeepSeek V4 no procesa imágenes)\n"
             f"  Tool groups: {len(JadaTools.GROUPS)} ({total_tools} tools total)"
         )
 
@@ -246,11 +257,10 @@ class Agent:
                 bot=self.bot,
             )
             tool_count = len(scoped_tools.functions) + len(getattr(scoped_tools, 'async_functions', {}))
-            
-            # Choose model: NVIDIA groups → MiniMax, else → GPT
-            use_nvidia = bool(set(groups) & self.NVIDIA_GROUPS)
-            model = self.nvidia_model if use_nvidia else self.primary_model
-            model_name = NVIDIA_MODEL if use_nvidia else FUNCTION_MODEL
+
+            # DeepSeek para todos los grupos de tools
+            model = self.primary_model
+            model_name = DEEPSEEK_MODEL
 
             agent = AgnoAgent(
                 model=model,
@@ -272,7 +282,7 @@ class Agent:
                 num_history_messages=6,
                 markdown=True,
             )
-            return agent, None, 0, FUNCTION_MODEL
+            return agent, None, 0, DEEPSEEK_MODEL
 
     async def init(self):
         """Inicializa las conexiones a bases de datos y herramientas."""

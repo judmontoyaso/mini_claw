@@ -100,7 +100,7 @@ def print_banner(live_logs: bool = False) -> None:
   ╚══════════════════════════════════════════╝{RESET}
 
   {DIM}Version:{RESET}  {YELLOW}{VERSION}{RESET}
-  {DIM}Model:{RESET}    {GREEN}{os.getenv("NVIDIA_MODEL", "N/A")}{RESET}
+  {DIM}Model:{RESET}    {GREEN}{os.getenv("DEEPSEEK_MODEL", "deepseek-v4-pro")}{RESET}
   {DIM}Matrix:{RESET}   {GREEN}{os.getenv("MATRIX_HOMESERVER", "N/A")}{RESET}
   {DIM}Dashboard:{RESET} {GREEN}http://localhost:3000{RESET}
   {DIM}Modo:{RESET}     {mode_label}

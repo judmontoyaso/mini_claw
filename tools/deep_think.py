@@ -1,6 +1,6 @@
 """
-tools/deep_think.py — Sub-agente de razonamiento profundo (MiniMax M2.1)
-El agente principal (Nemotron) delega tareas complejas a este modelo thinking.
+tools/deep_think.py — Sub-agente de razonamiento profundo (DeepSeek V4, thinking mode)
+El agente principal delega tareas complejas a este modelo con razonamiento extendido.
 Casos de uso: análisis, planificación, código complejo, resúmenes largos, debugging.
 """
 import os
@@ -13,7 +13,8 @@ load_dotenv()
 
 logger = logging.getLogger(__name__)
 
-THINKING_MODEL = os.getenv("THINKING_MODEL", "minimaxai/minimax-m2.1")
+THINKING_MODEL = os.getenv("THINKING_MODEL", "deepseek-v4-pro")
+THINKING_EFFORT = os.getenv("DEEPSEEK_REASONING_EFFORT", "max")  # deep think → razonamiento máximo
 THINKING_TIMEOUT = int(os.getenv("THINKING_TIMEOUT", "180"))  # Más tiempo para pensar
 
 
@@ -22,8 +23,8 @@ class DeepThinkAgent:
 
     def __init__(self):
         self.client = AsyncOpenAI(
-            api_key=os.getenv("NVIDIA_API_KEY"),
-            base_url=os.getenv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1"),
+            api_key=os.getenv("DEEPSEEK_API_KEY"),
+            base_url=os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
             timeout=httpx.Timeout(THINKING_TIMEOUT, connect=10.0),
             max_retries=1,
         )
@@ -58,11 +59,13 @@ class DeepThinkAgent:
 
             logger.info(f"🧠 DeepThink invocado: {task[:80]}...")
 
+            # Thinking mode: sin 'temperature' (no admitido); razonamiento vía reasoning_content
             response = await self.client.chat.completions.create(
                 model=THINKING_MODEL,
                 messages=messages,
-                temperature=0.4,
                 max_tokens=65536,
+                reasoning_effort=THINKING_EFFORT,
+                extra_body={"thinking": {"type": "enabled"}},
             )
 
             result = response.choices[0].message.content or ""

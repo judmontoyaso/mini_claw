@@ -212,15 +212,20 @@ class WorkflowEngine:
                         prompt = prompt.replace(placeholder, text_val)
                     
                     from agno.agent import Agent as AgnoAgent
-                    from agno.models.openai import OpenAIChat
-                    
-                    # Usar os.getenv de OPENAI_FUNCTION_MODEL mapeado al formato OpenAI de Agno
-                    model_fast = os.getenv("OPENAI_FUNCTION_MODEL", "gpt-4o-mini")
-                    model_fallback = os.getenv("OPENAI_FALLBACK_MODEL", "gpt-4o")
-                    model_id = model_fast if step.model == "fast" else model_fallback
-                    
+                    from agno.models.deepseek import DeepSeek
+
+                    # DeepSeek V4 con thinking mode (síntesis sin tool calls = round-trip seguro).
+                    # fast → effort high, deep → effort max. Doc: api-docs.deepseek.com/guides/thinking_mode
+                    model_id = os.getenv("DEEPSEEK_MODEL", "deepseek-v4-pro")
+                    effort = "high" if step.model == "fast" else "max"
+
                     synth_agent = AgnoAgent(
-                        model=OpenAIChat(id=model_id),
+                        model=DeepSeek(
+                            id=model_id,
+                            api_key=os.getenv("DEEPSEEK_API_KEY"),
+                            use_thinking=True,
+                            reasoning_effort=effort,
+                        ),
                         description=(
                             "Eres Jada. Estás actuando como orquestadora de workflows programados de Juan.\n"
                             "Analiza los datos incrustados firmemente y responde de la forma en que lo indica el prompt."
